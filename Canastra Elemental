@@ -1,0 +1,175 @@
+echo "# canastra-elemental" >> README.md
+git init
+git add README.md
+git commit -m "first commit"
+git branch -M main
+git remote add origin https://github.com/Jdeleao/canastra-elemental.git
+git push -u origin main
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Login - Canastra dos Elementos</title>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #2e7d32; color: white; }
+    input, button { padding: 10px; margin: 10px; border: none; border-radius: 5px; }
+    button { background: #ff6b35; color: white; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>🃏 Canastra dos Elementos</h1>
+  <p>Entre para jogar online!</p>
+  <input type="email" id="email" placeholder="Email" />
+  <input type="password" id="password" placeholder="Senha" />
+  <button onclick="login()">Entrar</button>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script>
+    function login() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      firebase.auth().signInWithEmailAndPassword(email, password)
+        .then(() => { window.location.href = "game.html"; })
+        .catch(e => {
+          if (e.code === 'auth/user-not-found') {
+            firebase.auth().createUserWithEmailAndPassword(email, password)
+              .then(() => { window.location.href = "game.html"; });
+          } else {
+            alert(e.message);
+          }
+        });
+    }
+  </script>
+</body>
+</html>
+  // Vá para https://firebase.google.com, crie um projeto e cole as chaves aqui
+  const firebaseConfig = {
+    apiKey: "SUA_API_KEY",
+    authDomain: "SEU-PROJETO.firebaseapp.com",
+    projectId: "SEU-PROJETO",
+    storageBucket: "SEU-PROJETO.appspot.com",
+    messagingSenderId: "123456789",
+    appId: "1:123456789:web:abc123"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  <!DOCTYPE html>
+  <html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Jogo - Canastra dos Elementos</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <h1>🃏 Canastra dos Elementos</h1>
+      <p>Usuário: <strong id="user">Carregando...</strong></p>
+
+      <div id="lobby">
+        <h2>🎮 Sala</h2>
+        <input type="text" id="roomName" placeholder="Nome da sala" />
+        <button onclick="joinRoom()">Entrar</button>
+      </div>
+
+      <div id="game" class="hidden">
+        <p>Vez: <strong id="turno">...</strong></p>
+        <div class="piles">
+          <div><h4>Monte</h4><div class="pile" id="monte" onclick="comprar()">?</div></div>
+          <div><h4>Descarte</h4><div class="pile" id="descarte"></div></div>
+        </div>
+        <div class="hand" id="mao"></div>
+      </div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+  </html>
+    body { font-family: Arial, sans-serif; background: #2e7d32; color: white; }
+    .hidden { display: none; }
+    .piles { display: flex; justify-content: center; gap: 20px; margin: 20px 0; }
+    .pile { width: 70px; height: 100px; border: 2px solid white; border-radius: 10px; display: flex; justify-content: center; align-items: center; font-size: 24px; }
+    .hand { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; margin: 20px 0; }
+    .card { width: 60px; height: 90px; background: white; color: black; border-radius: 10px; display: flex; justify-content: center; align-items: center; font-weight: bold; cursor: pointer; }
+    .card.red { color: red; }
+    .card.black { color: black; }
+    const socket = io();
+    let userId = null;
+    let userName = null;
+
+    firebase.auth().onAuthStateChanged(user => {
+      if (user) {
+        userName = user.email.split('@')[0];
+        document.getElementById('user').textContent = userName;
+      } else {
+        window.location.href = 'index.html';
+      }
+    });
+
+    function joinRoom() {
+      const room = document.getElementById('roomName').value || 'default';
+      socket.emit('join', { room, user: userName });
+      document.getElementById('lobby').classList.add('hidden');
+      document.getElementById('game').classList.remove('hidden');
+    }
+
+    socket.on('gameState', state => {
+      document.getElementById('turno').textContent = state.turno;
+      const maoEl = document.getElementById('mao');
+      maoEl.innerHTML = '';
+      (state.players[userName]?.hand || []).forEach(carta => {
+        const c = document.createElement('div');
+        c.className = `card ${carta.includes('♥')||carta.includes('♦')?'red':'black'}`;
+        c.textContent = carta;
+        maoEl.appendChild(c);
+      });
+      document.getElementById('descarte').textContent = state.descarte?.[0] || '';
+    });
+
+    function comprar() {
+      socket.emit('play', { action: 'comprar', jogador: userName });
+    }
+    const express = require('express');
+    const http = require('http');
+    const socketIo = require('socket.io');
+    const path = require('path');
+
+    const app = express();
+    const server = http.createServer(app);
+    const io = socketIo(server);
+
+    app.use(express.static('.'));
+
+    const rooms = {};
+
+    io.on('connection', (socket) => {
+      console.log('Conectado:', socket.id);
+
+      socket.on('join', ({ room, user }) => {
+        socket.join(room);
+        if (!rooms[room]) rooms[room] = { players: {}, turno: 1, descarte: [] };
+        rooms[room].players[user] = { hand: ['A♠', '2♥', '🔥 Fogo'] };
+        socket.user = user;
+        socket.room = room;
+
+        io.to(room).emit('gameState', rooms[room]);
+      });
+
+      socket.on('play', (data) => {
+        const room = rooms[socket.room];
+        if (data.action === 'comprar') {
+          room.descarte.unshift(' cartaX ');
+        }
+        io.to(socket.room).emit('gameState', room);
+      });
+    });
+
+    const PORT = process.env.PORT || 3000;
+    server.listen(PORT, () => {
+      console.log(`Servidor rodando na porta ${PORT}`);
+    });
+    
